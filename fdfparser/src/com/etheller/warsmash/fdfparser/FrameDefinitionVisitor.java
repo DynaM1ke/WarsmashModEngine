@@ -33,7 +33,8 @@ public class FrameDefinitionVisitor extends FDFBaseVisitor<FrameDefinition> {
 	public FrameDefinition visitStringListStatement(final StringListStatementContext ctx) {
 		final List<TerminalNode> ids = ctx.ID();
 		final List<TerminalNode> strings = ctx.STRING_LITERAL();
-		for (int i = 0; i < ids.size(); i++) {
+		final int count = Math.min(ids.size(), strings.size());
+		for (int i = 0; i < count; i++) {
 			final String id = ids.get(i).getText();
 			String value = strings.get(i).getText();
 			value = unquote(value);

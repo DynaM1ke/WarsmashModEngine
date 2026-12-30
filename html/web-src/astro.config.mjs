@@ -14,7 +14,7 @@ import preact from '@astrojs/preact';
 // the legacy webapp-src/ copy step.
 export default defineConfig({
   output: 'static',
-  base: './',
+  base: '/games/warcraft3/app/',
   build: {
     // Don't add hash suffixes to public assets — the engine worker
     // bootstrap and TeaVM @JSBody calls reference fixed filenames

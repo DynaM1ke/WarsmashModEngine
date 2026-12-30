@@ -1,5 +1,6 @@
 package com.etheller.warsmash.parsers.fdf;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -52,12 +53,19 @@ public class DataSourceFDFParserBuilder implements FDFParserBuilder {
 	}
 
 	private static String readString(final InputStream stream) throws IOException {
-		final StringBuilder builder = new StringBuilder();
+		final ByteArrayOutputStream out = new ByteArrayOutputStream();
 		final byte[] buffer = new byte[4096];
 		int read;
 		while ((read = stream.read(buffer)) != -1) {
-			builder.append(new String(buffer, 0, read, StandardCharsets.UTF_8));
+			out.write(buffer, 0, read);
 		}
-		return builder.toString();
+		String content = new String(out.toByteArray(), StandardCharsets.UTF_8);
+		// Strip UTF-8 BOM and Blizzard's double-encoded BOM (e.g. German War3xLocal.mpq)
+		while (content.startsWith("\uFEFF") || content.startsWith("\u00EF\u00BB\u00BF")) {
+			content = content.startsWith("\uFEFF") ? content.substring(1) : content.substring(3);
+		}
+		// Normalize Blizzard's German FDF double-double-quote typo (e.g. ""'Ungepanzert' ..."")
+		content = content.replaceAll("\"\"([^\"\\r\\n]+)\"\"", "\"$1\"");
+		return content;
 	}
 }

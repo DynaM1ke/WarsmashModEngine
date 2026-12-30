@@ -51,7 +51,8 @@ export interface ExactBuild {
   /** Where we read it from — useful when diagnosing why the answer
    *  came out the way it did, especially across edition variants. */
   source: 'build.info' | 'war3patch.mpq:game.dll' | 'game.dll'
-        | 'Warcraft III.exe' | 'Frozen Throne.exe' | 'War3.exe';
+        | 'Warcraft III.exe' | 'Frozen Throne.exe' | 'War3.exe'
+        | 'build-version.txt';
 }
 
 /**
@@ -333,6 +334,7 @@ async function resolveClassicBuild(index: IndexEntry[]): Promise<ExactBuild | nu
     () => tryLooseFile(index, 'game.dll', 'game.dll'),
     () => tryLooseFile(index, 'Frozen Throne.exe', 'Frozen Throne.exe'),
     () => tryLooseFile(index, 'War3.exe', 'War3.exe'),
+    () => tryBuildVersionText(index),
   ];
   for (const attempt of attempts) {
     try {
@@ -374,6 +376,14 @@ async function tryLooseFile(
   const bytes = await readStagedFile(path);
   const found = findFixedFileInfo(bytes);
   return found ? { ...found, source } : null;
+}
+
+async function tryBuildVersionText(index: IndexEntry[]): Promise<ExactBuild | null> {
+  const path = findByBasename(index, 'build-version.txt');
+  if (!path) return null;
+  const bytes = await readStagedFile(path);
+  const text = new TextDecoder('utf-8').decode(bytes).trim();
+  return text ? parseDottedVersion(text, 'build-version.txt') : null;
 }
 
 function parseDottedVersion(version: string, source: ExactBuild['source']): ExactBuild | null {

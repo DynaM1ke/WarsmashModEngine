@@ -22,5 +22,5 @@ export const BUILD_ID = String(Date.now());
  *  referencing them. */
 export function versionedAsset(path: string): string {
   const cleaned = path.startsWith('/') ? path : '/' + path;
-  return `${cleaned}?v=${encodeURIComponent(BUILD_ID)}`;
+  return `/games/warcraft3/app${cleaned}?v=${encodeURIComponent(BUILD_ID)}`;
 }

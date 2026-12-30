@@ -166,11 +166,17 @@ public class BattleNetUI {
 		this.battleNetChangePasswordPanel = rootFrame.getFrameByName("ChangePasswordPanel", 0);
 		this.battleNetChangePasswordPanel.setVisible(false);
 		this.battleNetChangeEmailPanel = rootFrame.getFrameByName("ChangeEmailPanel", 0);
-		this.battleNetChangeEmailPanel.setVisible(false);
+		if (this.battleNetChangeEmailPanel != null) {
+			this.battleNetChangeEmailPanel.setVisible(false);
+		}
 		this.battleNetPasswordRecoveryPanel = rootFrame.getFrameByName("PasswordRecoveryPanel", 0);
-		this.battleNetPasswordRecoveryPanel.setVisible(false);
+		if (this.battleNetPasswordRecoveryPanel != null) {
+			this.battleNetPasswordRecoveryPanel.setVisible(false);
+		}
 		this.battleNetEmailBindPanel = rootFrame.getFrameByName("EmailBindPanel", 0);
-		this.battleNetEmailBindPanel.setVisible(false);
+		if (this.battleNetEmailBindPanel != null) {
+			this.battleNetEmailBindPanel.setVisible(false);
+		}
 
 		// *******************************************
 		// *
@@ -218,15 +224,19 @@ public class BattleNetUI {
 		this.passwordEditBox = (EditBoxFrame) rootFrame.getFrameByName("Password", 0);
 		this.passwordEditBox.setOnEnter(logonRunnable);
 		this.passwordRecoveryButton = (GlueButtonFrame) rootFrame.getFrameByName("PasswordRecoveryButton", 0);
-		this.passwordRecoveryButton.setOnClick(new Runnable() {
-			@Override
-			public void run() {
-				actionListener.recoverPassword(BattleNetUI.this.accountNameEditBox.getText());
-			}
-		});
+		if (this.passwordRecoveryButton != null) {
+			this.passwordRecoveryButton.setOnClick(new Runnable() {
+				@Override
+				public void run() {
+					actionListener.recoverPassword(BattleNetUI.this.accountNameEditBox.getText());
+				}
+			});
+		}
 		this.selectedRealmValue = (StringFrame) rootFrame.getFrameByName("SelectedRealmValue", 0);
 		this.changeEmailButton = (GlueButtonFrame) rootFrame.getFrameByName("ChangeEmailButton", 0);
-		this.changeEmailButton.setEnabled(false);
+		if (this.changeEmailButton != null) {
+			this.changeEmailButton.setEnabled(false);
+		}
 		this.changePasswordButton = (GlueButtonFrame) rootFrame.getFrameByName("ChangePasswordButton", 0);
 		this.newAccountButton = (GlueButtonFrame) rootFrame.getFrameByName("NewAccountButton", 0);
 		this.newAccountButton.setOnClick(new Runnable() {
