@@ -41,9 +41,8 @@ public class CBehaviorWispHarvest extends CAbstractRangedBehavior {
 		if ((gameTurnTick - this.lastIncomeTick) >= this.abilityWispHarvest.getPeriodicIntervalLengthTicks()) {
 			this.lastIncomeTick = gameTurnTick;
 			final CPlayer player = simulation.getPlayer(this.unit.getPlayerIndex());
-			player.setLumber(player.getLumber() + this.abilityWispHarvest.getLumberPerInterval());
-			simulation.unitGainResourceEvent(this.unit, player.getId(), ResourceType.LUMBER,
-					this.abilityWispHarvest.getLumberPerInterval());
+			final int netLumber = player.addHarvestedLumber(this.abilityWispHarvest.getLumberPerInterval());
+			simulation.unitGainResourceEvent(this.unit, player.getId(), ResourceType.LUMBER, netLumber);
 		}
 		if (!this.harvesting) {
 			onStartHarvesting(simulation);

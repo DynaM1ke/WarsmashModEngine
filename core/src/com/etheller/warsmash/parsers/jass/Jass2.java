@@ -8511,15 +8511,15 @@ public class Jass2 {
 									harv.setCarriedResources(ResourceType.FOOD, 0);
 									break;
 								case GOLD:
-									pl.addGold(harv.getCarriedResourceAmount());
+									final int netGold = pl.addHarvestedGold(harv.getCarriedResourceAmount());
 									this.simulation.unitGainResourceEvent(targetUnit, pl.getId(),
-											harv.getCarriedResourceType(), harv.getCarriedResourceAmount());
+											harv.getCarriedResourceType(), netGold);
 									harv.setCarriedResources(ResourceType.GOLD, 0);
 									break;
 								case LUMBER:
-									pl.addLumber(harv.getCarriedResourceAmount());
+									final int netLumber = pl.addHarvestedLumber(harv.getCarriedResourceAmount());
 									this.simulation.unitGainResourceEvent(targetUnit, pl.getId(),
-											harv.getCarriedResourceType(), harv.getCarriedResourceAmount());
+											harv.getCarriedResourceType(), netLumber);
 									harv.setCarriedResources(ResourceType.LUMBER, 0);
 									break;
 								case MANA:

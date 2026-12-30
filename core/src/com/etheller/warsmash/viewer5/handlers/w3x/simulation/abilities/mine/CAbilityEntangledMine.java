@@ -54,9 +54,9 @@ public class CAbilityEntangledMine extends CAbilityOverlayedMine implements CAbi
 				if (totalGoldAvailable > 0) {
 					final CPlayer player = game.getPlayer(unit.getPlayerIndex());
 					final int goldGained = Math.min(totalGoldAvailable, this.goldPerInterval);
-					player.addGold(goldGained);
+					final int netGold = player.addHarvestedGold(goldGained);
 					parentGoldMineAbility.setGold(totalGoldAvailable - goldGained);
-					game.unitGainResourceEvent(unit, player.getId(), ResourceType.GOLD, goldGained);
+					game.unitGainResourceEvent(unit, player.getId(), ResourceType.GOLD, netGold);
 				}
 				if (parentGoldMineAbility.getGold() == 0) {
 					unit.kill(game);

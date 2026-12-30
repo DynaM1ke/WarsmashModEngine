@@ -3876,10 +3876,36 @@ public class MeleeUI implements CUnitStateListener, CommandButtonListener, Comma
 		}
 	}
 
+	private String resolveUpkeepString(final String primaryKey, final String altKey, final String fallback) {
+		final String primary = this.rootFrame.getTemplates().getDecoratedString(primaryKey);
+		if ((primary != null) && !primary.equals(primaryKey)) {
+			return primary;
+		}
+		final String alt = this.rootFrame.getTemplates().getDecoratedString(altKey);
+		if ((alt != null) && !alt.equals(altKey)) {
+			return alt;
+		}
+		return fallback;
+	}
+
 	@Override
 	public void upkeepChanged() {
-		this.rootFrame.setText(this.resourceBarUpkeepText, "Upkeep NYI");
-		this.resourceBarUpkeepText.setColor(Color.CYAN);
+		final int goldUpkeepRate = this.localPlayer.getGoldUpkeepRate();
+		if (goldUpkeepRate <= 0) {
+			this.rootFrame.setText(this.resourceBarUpkeepText,
+					resolveUpkeepString("UPKEEP_NONE", "NO_UPKEEP", "No Upkeep"));
+			this.resourceBarUpkeepText.setColor(Color.GREEN);
+		}
+		else if (goldUpkeepRate < 50) {
+			this.rootFrame.setText(this.resourceBarUpkeepText,
+					resolveUpkeepString("UPKEEP_LOW", "LOW_UPKEEP", "Low Upkeep"));
+			this.resourceBarUpkeepText.setColor(Color.YELLOW);
+		}
+		else {
+			this.rootFrame.setText(this.resourceBarUpkeepText,
+					resolveUpkeepString("UPKEEP_HIGH", "HIGH_UPKEEP", "High Upkeep"));
+			this.resourceBarUpkeepText.setColor(Color.RED);
+		}
 	}
 
 	@Override

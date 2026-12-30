@@ -90,9 +90,9 @@ public class CAbilityBlightedGoldMine extends CAbilityOverlayedMine {
 				this.lastIncomeTick = currentTurnTick;
 				final CPlayer player = game.getPlayer(unit.getPlayerIndex());
 				final int goldGained = Math.min(totalGoldAvailable, this.goldPerInterval);
-				player.addGold(goldGained);
+				final int netGold = player.addHarvestedGold(goldGained);
 				parentGoldMineAbility.setGold(totalGoldAvailable - goldGained);
-				game.unitGainResourceEvent(unit, player.getId(), ResourceType.GOLD, goldGained);
+				game.unitGainResourceEvent(unit, player.getId(), ResourceType.GOLD, netGold);
 			}
 		}
 //		final boolean empty = this.activeMiners.isEmpty();

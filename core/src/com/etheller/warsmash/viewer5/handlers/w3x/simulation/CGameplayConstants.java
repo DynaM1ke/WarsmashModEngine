@@ -129,6 +129,10 @@ public class CGameplayConstants {
 	private final float chanceToMiss;
 	private final float missDamageReduction;
 
+	private final int[] upkeepUsage;
+	private final float[] upkeepGoldTax;
+	private final float[] upkeepLumberTax;
+
 	public CGameplayConstants(final DataTable parsedDataTable) {
 		final Element miscData = parsedDataTable.get("Misc");
 		// TODO use radians for half angle
@@ -314,6 +318,19 @@ public class CGameplayConstants {
 
 		this.chanceToMiss = miscData.getFieldFloatValue("ChanceToMiss");
 		this.missDamageReduction = miscData.getFieldFloatValue("MissDamageReduction");
+
+		final String upkeepUsageStr = miscData.getField("UpkeepUsage");
+		this.upkeepUsage = (upkeepUsageStr != null && !upkeepUsageStr.trim().isEmpty())
+				? parseIntArray(upkeepUsageStr)
+				: new int[] { 50, 80, 10000 };
+		final String upkeepGoldTaxStr = miscData.getField("UpkeepGoldTax");
+		this.upkeepGoldTax = (upkeepGoldTaxStr != null && !upkeepGoldTaxStr.trim().isEmpty())
+				? parseFloatArray(upkeepGoldTaxStr)
+				: new float[] { 0.0f, 0.30f, 0.60f };
+		final String upkeepLumberTaxStr = miscData.getField("UpkeepLumberTax");
+		this.upkeepLumberTax = (upkeepLumberTaxStr != null && !upkeepLumberTaxStr.trim().isEmpty())
+				? parseFloatArray(upkeepLumberTaxStr)
+				: new float[] { 0.0f, 0.0f, 0.0f };
 	}
 
 	public float getAttackHalfAngle() {
@@ -604,6 +621,43 @@ public class CGameplayConstants {
 		return missDamageReduction;
 	}
 
+	public int[] getUpkeepUsage() {
+		return this.upkeepUsage;
+	}
+
+	public float[] getUpkeepGoldTax() {
+		return this.upkeepGoldTax;
+	}
+
+	public float[] getUpkeepLumberTax() {
+		return this.upkeepLumberTax;
+	}
+
+	public int getUpkeepLevel(final int foodUsed) {
+		for (int i = 0; i < this.upkeepUsage.length; i++) {
+			if (foodUsed <= this.upkeepUsage[i]) {
+				return i;
+			}
+		}
+		return Math.max(0, this.upkeepUsage.length - 1);
+	}
+
+	public int getUpkeepGoldTaxRate(final int foodUsed) {
+		if (this.upkeepGoldTax.length == 0) {
+			return 0;
+		}
+		final int level = Math.min(getUpkeepLevel(foodUsed), this.upkeepGoldTax.length - 1);
+		return Math.max(0, Math.min(100, Math.round(this.upkeepGoldTax[level] * 100f)));
+	}
+
+	public int getUpkeepLumberTaxRate(final int foodUsed) {
+		if (this.upkeepLumberTax.length == 0) {
+			return 0;
+		}
+		final int level = Math.min(getUpkeepLevel(foodUsed), this.upkeepLumberTax.length - 1);
+		return Math.max(0, Math.min(100, Math.round(this.upkeepLumberTax[level] * 100f)));
+	}
+
 	private static int getTableValue(final int[] table, int level) {
 		if (level <= 0) {
 			return 0;
@@ -637,7 +691,16 @@ public class CGameplayConstants {
 		final String[] splitTxt = txt.split(",");
 		final int[] result = new int[splitTxt.length];
 		for (int i = 0; i < splitTxt.length; i++) {
-			result[i] = Integer.parseInt(splitTxt[i]);
+			result[i] = Integer.parseInt(splitTxt[i].trim());
+		}
+		return result;
+	}
+
+	private static float[] parseFloatArray(final String txt) {
+		final String[] splitTxt = txt.split(",");
+		final float[] result = new float[splitTxt.length];
+		for (int i = 0; i < splitTxt.length; i++) {
+			result[i] = Float.parseFloat(splitTxt[i].trim());
 		}
 		return result;
 	}

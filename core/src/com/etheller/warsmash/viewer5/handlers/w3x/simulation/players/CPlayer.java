@@ -15,6 +15,7 @@ import com.etheller.interpreter.ast.scope.trigger.TriggerBooleanExpression;
 import com.etheller.warsmash.parsers.jass.scope.CommonTriggerExecutionScope;
 import com.etheller.warsmash.util.War3ID;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CDestructable;
+import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CGameplayConstants;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CItem;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CPlayerStateListener;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CPlayerStateListener.CPlayerStateNotifier;
@@ -75,6 +76,7 @@ public class CPlayer extends CBasePlayer {
 	private float handicapXP = 1.0f;
 	private float handicap = 0.9f;
 	private final CPlayerFogOfWar fogOfWar;
+	private transient CGameplayConstants gameplayConstants;
 
 	public CPlayer(final CRace race, final float[] startLocation, final CBasePlayer configPlayer,
 			final CPlayerFogOfWar fogOfWar) {
@@ -83,6 +85,52 @@ public class CPlayer extends CBasePlayer {
 		this.startLocation = startLocation;
 		// Below: 32x32 cells to find the number of 128x128 cells
 		this.fogOfWar = fogOfWar;
+	}
+
+	public void setGameplayConstants(final CGameplayConstants gameplayConstants) {
+		this.gameplayConstants = gameplayConstants;
+		updateUpkeep();
+	}
+
+	public int getGoldUpkeepRate() {
+		return this.goldUpkeepRate;
+	}
+
+	public int getLumberUpkeepRate() {
+		return this.lumberUpkeepRate;
+	}
+
+	private void updateUpkeep() {
+		if (this.gameplayConstants == null) {
+			return;
+		}
+		final int newGoldRate = this.gameplayConstants.getUpkeepGoldTaxRate(this.foodUsed);
+		final int newLumberRate = this.gameplayConstants.getUpkeepLumberTaxRate(this.foodUsed);
+		if ((newGoldRate != this.goldUpkeepRate) || (newLumberRate != this.lumberUpkeepRate)) {
+			this.goldUpkeepRate = newGoldRate;
+			this.lumberUpkeepRate = newLumberRate;
+			this.stateNotifier.upkeepChanged();
+		}
+	}
+
+	public int addHarvestedGold(final int rawGold) {
+		final int taxRate = Math.max(0, Math.min(100, this.goldUpkeepRate));
+		final int netGold = (rawGold * (100 - taxRate)) / 100;
+		if (netGold > 0) {
+			addGold(netGold);
+			this.goldGathered += netGold;
+		}
+		return netGold;
+	}
+
+	public int addHarvestedLumber(final int rawLumber) {
+		final int taxRate = Math.max(0, Math.min(100, this.lumberUpkeepRate));
+		final int netLumber = (rawLumber * (100 - taxRate)) / 100;
+		if (netLumber > 0) {
+			addLumber(netLumber);
+			this.lumberGathered += netLumber;
+		}
+		return netLumber;
 	}
 
 	public CPlayerFogOfWar getFogOfWar() {
@@ -160,6 +208,7 @@ public class CPlayer extends CBasePlayer {
 
 	public void setFoodUsed(final int foodUsed) {
 		this.foodUsed = foodUsed;
+		updateUpkeep();
 		this.stateNotifier.foodChanged();
 	}
 
@@ -301,6 +350,7 @@ public class CPlayer extends CBasePlayer {
 
 	public void setUnitFoodUsed(final CUnit unit, final int foodUsed) {
 		this.foodUsed += unit.setFoodUsed(foodUsed);
+		updateUpkeep();
 		this.stateNotifier.foodChanged();
 	}
 
@@ -529,9 +579,11 @@ public class CPlayer extends CBasePlayer {
 			this.unfollowable = (value != 0);
 		case GOLD_UPKEEP_RATE:
 			this.goldUpkeepRate = value;
+			this.stateNotifier.upkeepChanged();
 			break;
 		case LUMBER_UPKEEP_RATE:
 			this.lumberUpkeepRate = value;
+			this.stateNotifier.upkeepChanged();
 			break;
 		case GOLD_GATHERED:
 			this.goldGathered = value;
