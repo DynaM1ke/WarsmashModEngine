@@ -17,6 +17,8 @@ import com.etheller.warsmash.viewer5.handlers.w3x.simulation.behaviors.CBehavior
 
 public class CPathfindingProcessor {
 	private static final Rectangle tempRect = new Rectangle();
+	private static final int DEFAULT_MAX_WORK_ITERATIONS = 350;
+	private static final int MAX_JOB_ITERATIONS = 4000;
 	private final PathingGrid pathingGrid;
 	private final CWorldCollision worldCollision;
 	private final LinkedList<PathfindingJob> moveQueue = new LinkedList<>();
@@ -89,6 +91,11 @@ public class CPathfindingProcessor {
 	private boolean pathableBetween(final CUnit ignoreIntersectionsWithThisUnit,
 			final CUnit ignoreIntersectionsWithThisSecondUnit, final float startX, final float startY,
 			final PathingGrid.MovementType movementType, final float collisionSize, final float x, final float y) {
+		if ((x == startX) || (y == startY)) {
+			return this.pathingGrid.isPathable(x, y, movementType, collisionSize)
+					&& isPathableDynamically(x, y, ignoreIntersectionsWithThisUnit,
+							ignoreIntersectionsWithThisSecondUnit, movementType);
+		}
 		return this.pathingGrid.isPathable(x, y, movementType, collisionSize)
 				&& this.pathingGrid.isPathable(startX, y, movementType, collisionSize)
 				&& this.pathingGrid.isPathable(x, startY, movementType, collisionSize)
@@ -145,6 +152,7 @@ public class CPathfindingProcessor {
 		private double g;
 		private Node cameFrom;
 		private int pathfindJobId;
+		private int openJobId;
 
 		private Node(final PathingPoint point) {
 			this.point = point;
@@ -157,6 +165,7 @@ public class CPathfindingProcessor {
 				this.cameFrom = null;
 				this.cameFromDirection = null;
 				this.pathfindJobId = pathfindJobId;
+				this.openJobId = 0;
 			}
 		}
 	}
@@ -212,6 +221,13 @@ public class CPathfindingProcessor {
 	}
 
 	public void update(final CSimulation simulation) {
+		update(simulation, DEFAULT_MAX_WORK_ITERATIONS);
+	}
+
+	public int update(final CSimulation simulation, final int maxWorkIterations) {
+		if ((maxWorkIterations <= 0) || this.moveQueue.isEmpty()) {
+			return 0;
+		}
 		int workIterations = 0;
 		JobsLoop: while (!this.moveQueue.isEmpty()) {
 			this.totalJobLoops++;
@@ -269,7 +285,7 @@ public class CPathfindingProcessor {
 				job.openSet = new PriorityQueue<>(new Comparator<Node>() {
 					@Override
 					public int compare(final Node a, final Node b) {
-						return Double.compare(f(a), f(b));
+						return Double.compare(a.f, b.f);
 					}
 				});
 
@@ -314,6 +330,7 @@ public class CPathfindingProcessor {
 								final double tentativeScore = possibleNode.point.distance(job.startX, job.startY);
 								possibleNode.g = tentativeScore;
 								possibleNode.f = tentativeScore + h(possibleNode);
+								possibleNode.openJobId = this.pathfindJobId;
 								job.openSet.add(possibleNode);
 
 							}
@@ -321,6 +338,7 @@ public class CPathfindingProcessor {
 								final double tentativeScore = job.weightForHittingWalls;
 								possibleNode.g = tentativeScore;
 								possibleNode.f = tentativeScore + h(possibleNode);
+								possibleNode.openJobId = this.pathfindJobId;
 								job.openSet.add(possibleNode);
 
 							}
@@ -332,6 +350,7 @@ public class CPathfindingProcessor {
 			while (!job.openSet.isEmpty()) {
 				Node current = job.openSet.poll();
 				current.touch(this.pathfindJobId);
+				current.openJobId = 0;
 				if (isGoal(current)) {
 					final LinkedList<PathingPoint> totalPath = new LinkedList<>();
 					Direction lastCameFromDirection = null;
@@ -426,7 +445,8 @@ public class CPathfindingProcessor {
 							neighbor.cameFromDirection = direction;
 							neighbor.g = tentativeScore;
 							neighbor.f = tentativeScore + h(neighbor);
-							if (!job.openSet.contains(neighbor)) {
+							if (neighbor.openJobId != this.pathfindJobId) {
+								neighbor.openJobId = this.pathfindJobId;
 								job.openSet.add(neighbor);
 							}
 						}
@@ -434,10 +454,10 @@ public class CPathfindingProcessor {
 				}
 				workIterations++;
 				this.totalIterations++;
-				if (this.totalIterations > 20000) {
+				if (this.totalIterations > MAX_JOB_ITERATIONS) {
 					break;
 				}
-				if (workIterations >= 1500) {
+				if (workIterations >= maxWorkIterations) {
 					// breaking jobs loop will implicitly exit without calling pathFound() below
 					break JobsLoop;
 				}
@@ -445,6 +465,7 @@ public class CPathfindingProcessor {
 			job.queueItem.pathFound(Collections.emptyList(), simulation);
 			this.moveQueue.poll();
 		}
+		return workIterations;
 	}
 
 	public static final class PathfindingJob {

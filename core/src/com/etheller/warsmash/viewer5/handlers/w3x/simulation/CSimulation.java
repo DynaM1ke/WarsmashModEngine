@@ -86,6 +86,8 @@ import com.etheller.warsmash.viewer5.handlers.w3x.simulation.util.TextTagConfigT
 import com.etheller.warsmash.viewer5.handlers.w3x.ui.command.CommandErrorListener;
 
 public class CSimulation implements CPlayerAPI, CFogMaskSettings {
+	private static final int GLOBAL_PATHFINDING_BUDGET_PER_TICK = 600;
+	private static final int MAX_PATHFINDING_BUDGET_PER_PLAYER = 250;
 	private final CAbilityData abilityData;
 	private final CUnitData unitData;
 	private final CDestructableData destructableData;
@@ -651,8 +653,14 @@ public class CSimulation implements CPlayerAPI, CFogMaskSettings {
 		}
 		this.projectiles.addAll(this.newProjectiles);
 		this.newProjectiles.clear();
-		for (final CPathfindingProcessor pathfindingProcessor : this.pathfindingProcessors) {
-			pathfindingProcessor.update(this);
+		int remainingPathfindBudget = GLOBAL_PATHFINDING_BUDGET_PER_TICK;
+		final int processorCount = this.pathfindingProcessors.length;
+		final int startOffset = processorCount > 0 ? Math.floorMod(this.gameTurnTick, processorCount) : 0;
+		for (int i = 0; (i < processorCount) && (remainingPathfindBudget > 0); i++) {
+			final CPathfindingProcessor pathfindingProcessor = this.pathfindingProcessors[(startOffset + i)
+					% processorCount];
+			final int playerBudget = Math.min(MAX_PATHFINDING_BUDGET_PER_PLAYER, remainingPathfindBudget);
+			remainingPathfindBudget -= pathfindingProcessor.update(this, playerBudget);
 		}
 		this.gameTurnTick++;
 		this.skirmishAI.update(this);

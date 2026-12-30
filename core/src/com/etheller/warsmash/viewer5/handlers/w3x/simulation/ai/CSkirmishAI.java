@@ -5,11 +5,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import com.badlogic.gdx.math.Rectangle;
 import com.etheller.warsmash.util.War3ID;
 import com.etheller.warsmash.util.WarsmashConstants;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CDestructable;
+import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CDestructableEnumFunction;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CSimulation;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CUnit;
+import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CUnitType;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.CAbility;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.harvest.CAbilityHarvest;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.harvest.CAbilityWispHarvest;
@@ -18,7 +21,6 @@ import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.mine.CAbi
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.mine.CAbilityGoldMine;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.abilities.targeting.AbilityPointTarget;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.behaviors.CBehavior;
-import com.etheller.warsmash.viewer5.handlers.w3x.simulation.behaviors.harvest.CBehaviorReturnResources;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.orders.OrderIds;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.players.CAllianceType;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.players.CMapControl;
@@ -41,7 +43,12 @@ public class CSkirmishAI {
 	private static final int MAX_GOLD_WORKERS = 5;
 	private static final int UNDEAD_LUMBER_TARGET = 3;
 	private static final float DEFENSE_RADIUS_SQ = 1000f * 1000f;
-	private static final float MAX_TREE_DISTANCE_SQ = 2500f * 2500f;
+	private static final float TREE_SEARCH_NEAR_RADIUS = 1000f;
+	private static final float TREE_SEARCH_FAR_RADIUS = 2500f;
+	private static final float MAX_TREE_DISTANCE_SQ = TREE_SEARCH_FAR_RADIUS * TREE_SEARCH_FAR_RADIUS;
+	private static final int BUILD_FAILURE_COOLDOWN_TICKS = 100;
+	private static final int DEFENSE_ORDER_COOLDOWN_TICKS = 40;
+	private static final int ATTACK_ORDER_COOLDOWN_TICKS = 60;
 	private static final float[] BUILD_RADII = { 320f, 480f, 640f, 800f, 960f };
 	private static final int BUILD_ANGLES = 12;
 
@@ -68,6 +75,21 @@ public class CSkirmishAI {
 
 	@SuppressWarnings("unchecked")
 	private final Set<Integer>[] goldWorkersByPlayer = new Set[WarsmashConstants.MAX_PLAYERS];
+	private final int[] buildCooldownUntilTick = new int[WarsmashConstants.MAX_PLAYERS];
+	private final int[] lastDefenseOrderTick = new int[WarsmashConstants.MAX_PLAYERS];
+	private final int[] lastAttackOrderTick = new int[WarsmashConstants.MAX_PLAYERS];
+
+	// Reusable per-turn scratch buffers to avoid allocations in the TeaVM worker
+	private final List<CUnit> townHalls = new ArrayList<>();
+	private final List<CUnit> workers = new ArrayList<>();
+	private final List<CUnit> idleWorkers = new ArrayList<>();
+	private final List<CUnit> barracks = new ArrayList<>();
+	private final List<CUnit> altars = new ArrayList<>();
+	private final List<CUnit> idleCombat = new ArrayList<>();
+	private final List<CUnit> undeadLumberGhouls = new ArrayList<>();
+	private final Set<Integer> livingWorkerIds = new HashSet<>();
+	private final Rectangle treeSearchRect = new Rectangle();
+	private final NearestTreeFinder nearestTreeFinder = new NearestTreeFinder();
 
 	public CSkirmishAI() {
 		for (int i = 0; i < this.goldWorkersByPlayer.length; i++) {
@@ -159,14 +181,23 @@ public class CSkirmishAI {
 			break;
 		}
 
-		final List<CUnit> townHalls = new ArrayList<>();
-		final List<CUnit> workers = new ArrayList<>();
-		final List<CUnit> idleWorkers = new ArrayList<>();
-		final List<CUnit> barracks = new ArrayList<>();
-		final List<CUnit> altars = new ArrayList<>();
-		final List<CUnit> idleCombat = new ArrayList<>();
-		final List<CUnit> undeadLumberGhouls = new ArrayList<>();
-		final Set<Integer> livingWorkerIds = new HashSet<>();
+		final int tick = simulation.getGameTurnTick();
+		final List<CUnit> townHalls = this.townHalls;
+		final List<CUnit> workers = this.workers;
+		final List<CUnit> idleWorkers = this.idleWorkers;
+		final List<CUnit> barracks = this.barracks;
+		final List<CUnit> altars = this.altars;
+		final List<CUnit> idleCombat = this.idleCombat;
+		final List<CUnit> undeadLumberGhouls = this.undeadLumberGhouls;
+		final Set<Integer> livingWorkerIds = this.livingWorkerIds;
+		townHalls.clear();
+		workers.clear();
+		idleWorkers.clear();
+		barracks.clear();
+		altars.clear();
+		idleCombat.clear();
+		undeadLumberGhouls.clear();
+		livingWorkerIds.clear();
 
 		int supplyConstructing = 0;
 		int barracksCount = 0;
@@ -325,21 +356,21 @@ public class CSkirmishAI {
 
 		// 3. Base construction (use an idle worker first, else any non-primary-gold worker)
 		final CUnit builder = pickBuilder(idleWorkers, workers, goldWorkers);
-		if (builder != null) {
+		if ((builder != null) && (tick >= this.buildCooldownUntilTick[playerIndex])) {
 			final int foodUsed = player.getFoodUsed();
 			final int foodCap = player.getFoodCap();
 			if ((foodUsed + 3 >= foodCap) && (foodCap < 100) && (supplyConstructing == 0)) {
-				tryBuildNear(simulation, builder, profile.supplyId, anchorX, anchorY);
+				tryBuildNear(simulation, playerIndex, player, tick, builder, profile.supplyId, anchorX, anchorY);
 			}
 			else if ((barracksCount == 0) && (barracksConstructing == 0)) {
-				tryBuildNear(simulation, builder, profile.barracksId, anchorX, anchorY);
+				tryBuildNear(simulation, playerIndex, player, tick, builder, profile.barracksId, anchorX, anchorY);
 			}
 			else if ((barracksCount >= 1) && (altarCount == 0) && (altarConstructing == 0)) {
-				tryBuildNear(simulation, builder, profile.altarId, anchorX, anchorY);
+				tryBuildNear(simulation, playerIndex, player, tick, builder, profile.altarId, anchorX, anchorY);
 			}
 			else if ((difficulty != AIDifficulty.NEWBIE) && (barracksCount < 2)
 					&& (player.getGold() >= 500) && (barracksConstructing == 0)) {
-				tryBuildNear(simulation, builder, profile.barracksId, anchorX, anchorY);
+				tryBuildNear(simulation, playerIndex, player, tick, builder, profile.barracksId, anchorX, anchorY);
 			}
 		}
 
@@ -363,12 +394,18 @@ public class CSkirmishAI {
 
 		// 6. Defense & Attack Waves
 		if (nearestThreat != null) {
-			final AbilityPointTarget threatPoint = new AbilityPointTarget(nearestThreat.getX(), nearestThreat.getY());
-			for (int i = 0; i < idleCombat.size(); i++) {
-				idleCombat.get(i).order(simulation, OrderIds.attack, threatPoint);
+			if (!idleCombat.isEmpty()
+					&& ((tick - this.lastDefenseOrderTick[playerIndex]) >= DEFENSE_ORDER_COOLDOWN_TICKS)) {
+				this.lastDefenseOrderTick[playerIndex] = tick;
+				final AbilityPointTarget threatPoint = new AbilityPointTarget(nearestThreat.getX(),
+						nearestThreat.getY());
+				for (int i = 0; i < idleCombat.size(); i++) {
+					idleCombat.get(i).order(simulation, OrderIds.attack, threatPoint);
+				}
 			}
 		}
-		else if (idleCombat.size() >= waveSize) {
+		else if ((idleCombat.size() >= waveSize)
+				&& ((tick - this.lastAttackOrderTick[playerIndex]) >= ATTACK_ORDER_COOLDOWN_TICKS)) {
 			AbilityPointTarget attackTarget = null;
 			if (nearestEnemyBuilding != null) {
 				attackTarget = new AbilityPointTarget(nearestEnemyBuilding.getX(), nearestEnemyBuilding.getY());
@@ -380,6 +417,7 @@ public class CSkirmishAI {
 				attackTarget = findEnemyStartLocation(simulation, playerIndex, player, anchorX, anchorY);
 			}
 			if (attackTarget != null) {
+				this.lastAttackOrderTick[playerIndex] = tick;
 				for (int i = 0; i < idleCombat.size(); i++) {
 					idleCombat.get(i).order(simulation, OrderIds.attack, attackTarget);
 				}
@@ -435,12 +473,11 @@ public class CSkirmishAI {
 		return worker.order(simulation, OrderIds.smart, mine);
 	}
 
-	private static void orderHarvestTree(final CSimulation simulation, final CUnit worker, final float anchorX,
+	private void orderHarvestTree(final CSimulation simulation, final CUnit worker, final float anchorX,
 			final float anchorY) {
 		final CAbilityHarvest abilityHarvest = worker.getFirstAbilityOfType(CAbilityHarvest.class);
 		if (abilityHarvest != null) {
-			final CDestructable tree = CBehaviorReturnResources.findNearestTree(worker, abilityHarvest, simulation,
-					worker);
+			final CDestructable tree = findNearestTreeInRange(simulation, worker, false);
 			if ((tree != null) && (distSq(tree.getX(), tree.getY(), anchorX, anchorY) <= MAX_TREE_DISTANCE_SQ)) {
 				if (!worker.order(simulation, OrderIds.harvest, tree)) {
 					worker.order(simulation, OrderIds.smart, tree);
@@ -450,25 +487,80 @@ public class CSkirmishAI {
 		}
 		final CAbilityWispHarvest wispHarvest = worker.getFirstAbilityOfType(CAbilityWispHarvest.class);
 		if (wispHarvest != null) {
-			CDestructable nearestTree = null;
-			float bestDistSq = MAX_TREE_DISTANCE_SQ;
-			final List<CDestructable> dests = simulation.getDestructables();
-			for (int i = 0; i < dests.size(); i++) {
-				final CDestructable d = dests.get(i);
-				if (!d.isDead() && !simulation.isTreeOwned(d)
-						&& d.canBeTargetedBy(simulation, worker, CAbilityWispHarvest.TREE_ALIVE_TYPE_ONLY)) {
-					final float dSq = distSq(d.getX(), d.getY(), worker.getX(), worker.getY());
-					if (dSq < bestDistSq) {
-						bestDistSq = dSq;
-						nearestTree = d;
-					}
-				}
-			}
+			final CDestructable nearestTree = findNearestTreeInRange(simulation, worker, true);
 			if (nearestTree != null) {
 				if (!worker.order(simulation, OrderIds.wispharvest, nearestTree)) {
 					worker.order(simulation, OrderIds.smart, nearestTree);
 				}
 			}
+		}
+	}
+
+	private CDestructable findNearestTreeInRange(final CSimulation simulation, final CUnit worker,
+			final boolean isWisp) {
+		final CAbilityHarvest abilityHarvest = isWisp ? null : worker.getFirstAbilityOfType(CAbilityHarvest.class);
+		final float wx = worker.getX();
+		final float wy = worker.getY();
+		CDestructable found = queryNearestTreeRect(simulation, worker, abilityHarvest, isWisp, wx, wy,
+				TREE_SEARCH_NEAR_RADIUS);
+		if (found != null) {
+			return found;
+		}
+		return queryNearestTreeRect(simulation, worker, abilityHarvest, isWisp, wx, wy, TREE_SEARCH_FAR_RADIUS);
+	}
+
+	private CDestructable queryNearestTreeRect(final CSimulation simulation, final CUnit worker,
+			final CAbilityHarvest abilityHarvest, final boolean isWisp, final float wx, final float wy,
+			final float radius) {
+		this.treeSearchRect.set(wx - radius, wy - radius, radius * 2f, radius * 2f);
+		this.nearestTreeFinder.reset(simulation, worker, abilityHarvest, isWisp, wx, wy, radius * radius);
+		simulation.getWorldCollision().enumDestructablesInRect(this.treeSearchRect, this.nearestTreeFinder);
+		return this.nearestTreeFinder.nearest;
+	}
+
+	private static final class NearestTreeFinder implements CDestructableEnumFunction {
+		private CSimulation simulation;
+		private CUnit worker;
+		private CAbilityHarvest abilityHarvest;
+		private boolean isWisp;
+		private float wx;
+		private float wy;
+		private float bestDistSq;
+		private CDestructable nearest;
+
+		void reset(final CSimulation simulation, final CUnit worker, final CAbilityHarvest abilityHarvest,
+				final boolean isWisp, final float wx, final float wy, final float maxDistSq) {
+			this.simulation = simulation;
+			this.worker = worker;
+			this.abilityHarvest = abilityHarvest;
+			this.isWisp = isWisp;
+			this.wx = wx;
+			this.wy = wy;
+			this.bestDistSq = maxDistSq;
+			this.nearest = null;
+		}
+
+		@Override
+		public boolean call(final CDestructable d) {
+			if (d.isDead()) {
+				return false;
+			}
+			if (this.isWisp) {
+				if (this.simulation.isTreeOwned(d)
+						|| !d.canBeTargetedBy(this.simulation, this.worker, CAbilityWispHarvest.TREE_ALIVE_TYPE_ONLY)) {
+					return false;
+				}
+			}
+			else if (!d.canBeTargetedBy(this.simulation, this.worker,
+					this.abilityHarvest.getTreeAttack().getTargetsAllowed())) {
+				return false;
+			}
+			final float dSq = distSq(d.getX(), d.getY(), this.wx, this.wy);
+			if (dSq < this.bestDistSq) {
+				this.bestDistSq = dSq;
+				this.nearest = d;
+			}
+			return false;
 		}
 	}
 
@@ -486,8 +578,13 @@ public class CSkirmishAI {
 		return workers.isEmpty() ? null : workers.get(0);
 	}
 
-	private static boolean tryBuildNear(final CSimulation simulation, final CUnit worker, final War3ID buildingId,
-			final float anchorX, final float anchorY) {
+	private boolean tryBuildNear(final CSimulation simulation, final int playerIndex, final CPlayer player,
+			final int tick, final CUnit worker, final War3ID buildingId, final float anchorX, final float anchorY) {
+		final CUnitType buildingType = simulation.getUnitData().getUnitType(buildingId);
+		if ((buildingType == null) || (player.getGold() < buildingType.getGoldCost())
+				|| (player.getLumber() < buildingType.getLumberCost())) {
+			return false;
+		}
 		final int orderId = buildingId.getValue();
 		for (int r = 0; r < BUILD_RADII.length; r++) {
 			final float radius = BUILD_RADII[r];
@@ -500,6 +597,7 @@ public class CSkirmishAI {
 				}
 			}
 		}
+		this.buildCooldownUntilTick[playerIndex] = tick + BUILD_FAILURE_COOLDOWN_TICKS;
 		return false;
 	}
 

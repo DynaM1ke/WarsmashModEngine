@@ -1,7 +1,9 @@
 package com.etheller.warsmash.viewer5.handlers.w3x.simulation.behaviors.harvest;
 
+import com.badlogic.gdx.math.Rectangle;
 import com.etheller.warsmash.viewer5.handlers.w3x.AnimationTokens.SecondaryTag;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CDestructable;
+import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CDestructableEnumFunction;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CItem;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CSimulation;
 import com.etheller.warsmash.viewer5.handlers.w3x.simulation.CUnit;
@@ -203,8 +205,21 @@ public class CBehaviorReturnResources extends CAbstractRangedBehavior implements
 		return nearestMine;
 	}
 
+	private static final float NEAR_TREE_SEARCH_RADIUS = 1200f;
+	private static final Rectangle tempTreeSearchRect = new Rectangle();
+	private static final NearestTreeFinder nearestTreeFinder = new NearestTreeFinder();
+
 	public static CDestructable findNearestTree(final CUnit worker, final CAbilityHarvest abilityHarvest,
 			final CSimulation simulation, final CWidget toObject) {
+		final float ox = toObject.getX();
+		final float oy = toObject.getY();
+		tempTreeSearchRect.set(ox - NEAR_TREE_SEARCH_RADIUS, oy - NEAR_TREE_SEARCH_RADIUS,
+				NEAR_TREE_SEARCH_RADIUS * 2f, NEAR_TREE_SEARCH_RADIUS * 2f);
+		nearestTreeFinder.reset(simulation, worker, abilityHarvest, toObject);
+		simulation.getWorldCollision().enumDestructablesInRect(tempTreeSearchRect, nearestTreeFinder);
+		if (nearestTreeFinder.nearest != null) {
+			return nearestTreeFinder.nearest;
+		}
 		CDestructable nearestMine = null;
 		double nearestMineDistance = Float.MAX_VALUE;
 		for (final CDestructable unit : simulation.getDestructables()) {
@@ -220,6 +235,39 @@ public class CBehaviorReturnResources extends CAbstractRangedBehavior implements
 			}
 		}
 		return nearestMine;
+	}
+
+	private static final class NearestTreeFinder implements CDestructableEnumFunction {
+		private CSimulation simulation;
+		private CUnit worker;
+		private CAbilityHarvest abilityHarvest;
+		private CWidget toObject;
+		private double nearestDistance;
+		private CDestructable nearest;
+
+		void reset(final CSimulation simulation, final CUnit worker, final CAbilityHarvest abilityHarvest,
+				final CWidget toObject) {
+			this.simulation = simulation;
+			this.worker = worker;
+			this.abilityHarvest = abilityHarvest;
+			this.toObject = toObject;
+			this.nearestDistance = Double.MAX_VALUE;
+			this.nearest = null;
+		}
+
+		@Override
+		public boolean call(final CDestructable unit) {
+			if (!unit.isDead()
+					&& unit.canBeTargetedBy(this.simulation, this.worker,
+							this.abilityHarvest.getTreeAttack().getTargetsAllowed())) {
+				final double distance = unit.distanceSquaredNoCollision(this.toObject);
+				if (distance < this.nearestDistance) {
+					this.nearestDistance = distance;
+					this.nearest = unit;
+				}
+			}
+			return false;
+		}
 	}
 
 	@Override
