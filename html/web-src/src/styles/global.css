@@ -118,7 +118,7 @@ body.engine-page {
   width: 100vw;
   height: 100vh;
   height: 100dvh;
-  background: #000 url('/games/warcraft3/app/bg.png') center/cover no-repeat;
+  background: #000 url('../bg.png') center/cover no-repeat;
   touch-action: none;
 }
 #canvas {
